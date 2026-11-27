@@ -42,7 +42,7 @@ use RuntimeException;
  *
  * @param object|string $value
  */
-function access($value, int $flags = Accessor::FLAG_WRAP_ARRAY) : Accessor{
+function access(object|string $value, int $flags = Accessor::FLAG_WRAP_ARRAY) : Accessor{
     return Accessor::from($value, $flags);
 }
 
@@ -64,46 +64,34 @@ class Accessor{
 
     public static function init() : void{ }
 
-    /**
-     * Creates an Accessor instance that wraps the given object or class name
-     *
-     * @param object|string $value
-     */
-    public static function from($value, int $flags = self::FLAG_WRAP_ARRAY) : Accessor{
+    /** Creates an Accessor instance that wraps the given object or class name */
+    public static function from(object|string $value, int $flags = self::FLAG_WRAP_ARRAY) : Accessor{
         return new self($value, $flags);
     }
 
-    /** @var string */
-    protected $class;
+    /** @var class-string */
+    protected string $class;
 
-    /** @var object|null */
-    protected $object = null;
+    protected ?object $object = null;
 
-    /** @var int */
-    protected $flags;
+    protected int $flags;
 
-    /** @var ReflectionClass */
-    protected $reflection;
+    protected ReflectionClass $reflection;
 
     /** @var ReflectionProperty[] */
-    protected $properties = [];
+    protected array $properties = [];
 
     /** @var ReflectionMethod[] */
-    protected $methods = [];
+    protected array $methods = [];
 
-    /** @param object|string $value */
-    protected function __construct($value, int $flags = self::FLAG_WRAP_ARRAY){
+    protected function __construct(object|string $value, int $flags = self::FLAG_WRAP_ARRAY){
         if(is_object($value)){
             $this->class = get_class($value);
             $this->object = $value;
-        }elseif(is_string($value)){
-            if(class_exists($value)){
-                $this->class = $value;
-            }else{
-                throw new RuntimeException("An unknown class name was given : $value");
-            }
+        }elseif(class_exists($value)){
+            $this->class = $value;
         }else{
-            throw new RuntimeException("Argument 1 passed must be of the object or string, " . gettype($value) . " given");
+            throw new RuntimeException("An unknown class name was given : $value");
         }
         try{
             $this->reflection = new ReflectionClass($this->class);
@@ -123,7 +111,7 @@ class Accessor{
         return $this->object;
     }
 
-    /** Returns original object or null */
+    /** Returns the reflection of original class */
     public function __getReflection() : ReflectionClass{
         return $this->reflection;
     }
@@ -132,7 +120,6 @@ class Accessor{
         if(!isset($this->properties[$name])){
             try{
                 $this->properties[$name] = $this->reflection->getProperty($name);
-                $this->properties[$name]->setAccessible(true);
             }catch(ReflectionException $exception){
                 throw new RuntimeException("Undefined property: $this->class::\$$name");
             }
@@ -148,7 +135,6 @@ class Accessor{
         if(!isset($this->methods[$name])){
             try{
                 $this->methods[$name] = $this->reflection->getMethod($name);
-                $this->methods[$name]->setAccessible(true);
             }catch(ReflectionException $exception){
                 throw new RuntimeException("Undefined method: $this->class::$name()");
             }
@@ -160,12 +146,12 @@ class Accessor{
         return $this->methods[$name];
     }
 
-    public function __getDirect(string $name){
+    public function __getDirect(string $name) : mixed{
         $property = $this->getProperty($name);
         return $property->getValue($property->isStatic() ? null : $this->object);
     }
 
-    public function __setDirect(string $name, $value) : void{
+    public function __setDirect(string $name, mixed $value) : void{
         $property = $this->getProperty($name);
         $property->setValue($property->isStatic() ? null : $this->object, $value);
     }
@@ -179,17 +165,17 @@ class Accessor{
         }
     }
 
-    public function __get(string $name){
+    public function __get(string $name) : mixed{
         $value = $this->__getDirect($name);
         if(is_array($value) && ($this->flags & self::FLAG_WRAP_ARRAY) !== 0){
             $value = new ArrayProp($this, $name);
         }elseif(is_object($value) && ($this->flags & self::FLAG_WRAP_OBJECT) !== 0){
-            $value = new Accessor($this, $this->flags);
+            $value = new self($value, $this->flags);
         }
         return $value;
     }
 
-    public function __set(string $name, $value) : void{
+    public function __set(string $name, mixed $value) : void{
         if($value instanceof ArrayProp && ($this->flags & self::FLAG_WRAP_ARRAY) !== 0){
             $value = $value->getAll();
         }elseif($value instanceof self && ($this->flags & self::FLAG_WRAP_OBJECT) !== 0){
@@ -199,12 +185,9 @@ class Accessor{
         $this->__setDirect($name, $value);
     }
 
-    public function __call(string $name, $args){
+    /** @param mixed[] $args */
+    public function __call(string $name, array $args) : mixed{
         $method = $this->getMethod($name);
-        try{
-            return $method->invokeArgs($method->isStatic() ? null : $this->object, $args);
-        }catch(ReflectionException $exception){
-            return null;
-        }
+        return $method->invokeArgs($method->isStatic() ? null : $this->object, $args);
     }
 }

@@ -33,13 +33,11 @@ use Countable;
 use IteratorAggregate;
 
 class ArrayProp implements ArrayAccess, Countable, IteratorAggregate{
-    /** @var Accessor */
-    protected $accessor;
+    protected Accessor $accessor;
 
-    /** @var string */
-    protected $name;
+    protected string $name;
 
-    public function __construct($accessor, $name){
+    public function __construct(Accessor $accessor, string $name){
         $this->accessor = $accessor;
         $this->name = $name;
     }
@@ -52,24 +50,15 @@ class ArrayProp implements ArrayAccess, Countable, IteratorAggregate{
         $this->accessor->__setDirect($this->name, $values);
     }
 
-    /** @param int|string $offset */
-    public function offsetExists($offset) : bool{
+    public function offsetExists(mixed $offset) : bool{
         return isset($this->getAll()[$offset]);
     }
 
-    /**
-     * @param int|string $offset
-     * @return mixed
-     */
-    public function offsetGet($offset){
+    public function offsetGet(mixed $offset) : mixed{
         return $this->getAll()[$offset];
     }
 
-    /**
-     * @param int|string $offset
-     * @param mixed      $value
-     */
-    public function offsetSet($offset, $value) : void{
+    public function offsetSet(mixed $offset, mixed $value) : void{
         $values = $this->getAll();
         if($offset === null){
             $values[] = $value;
@@ -79,7 +68,7 @@ class ArrayProp implements ArrayAccess, Countable, IteratorAggregate{
         $this->setAll($values);
     }
 
-    public function offsetUnset($offset) : void{
+    public function offsetUnset(mixed $offset) : void{
         $values = $this->getAll();
         unset($values[$offset]);
         $this->setAll($values);
